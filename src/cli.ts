@@ -47,15 +47,43 @@ function loadMetrics(filePath: string): EvalMetrics {
   return Array.isArray(parsed) ? metricsFromJsonl(parsed) : parsed;
 }
 
+const CI_WORKFLOW_TEMPLATE = `name: evalgate
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npx -y @farryq/evalgate@0.3.0 evals/runs.jsonl --policy evalgate.json --ci --markdown >> "$GITHUB_STEP_SUMMARY"
+`;
+
 function main(): void {
   const args = process.argv.slice(2);
   if (args.length === 0 || args.includes("-h") || args.includes("--help")) {
-    console.log(`evalgate v0.2.0 — Declarative Go/No-Go release gate for AI Agent & LLM eval suites
+    console.log(`evalgate v0.3.0 — Declarative Go/No-Go release gate for AI Agent & LLM eval suites
 
 Usage:
-  evalgate <metrics.json|runs.jsonl> [--policy evalgate.json] [--min-pass-rate 90] [--max-p95-ms 2500] [--max-cost-usd 5] [--ci] [--markdown] [--junit] [--html <report.html>] [--out <file>] [--json]
+  evalgate <metrics.json|runs.jsonl> [--policy evalgate.json] [--min-pass-rate 90] [--min-json-valid 98] [--max-p95-ms 2500] [--max-cost-usd 5] [--ci] [--markdown] [--junit] [--html <report.html>] [--out <file>] [--json]
   evalgate init [--out evalgate.json]
+  evalgate --init-ci [dir]
   evalgate --demo [--ci] [--markdown] [--junit] [--html <report.html>] [--json]`);
+    return;
+  }
+
+  if (args.includes("--init-ci")) {
+    const target = args.find((a) => !a.startsWith("-")) ?? ".";
+    const wfDest = path.resolve(target, ".github", "workflows", "evalgate.yml");
+    fs.mkdirSync(path.dirname(wfDest), { recursive: true });
+    fs.writeFileSync(wfDest, CI_WORKFLOW_TEMPLATE, "utf8");
+    console.log(`Wrote GitHub Actions workflow at ${path.relative(process.cwd(), wfDest)}`);
     return;
   }
 
@@ -74,6 +102,7 @@ Usage:
   const policy: EvalGatePolicy = {
     ...basePolicy,
     ...(numVal(args, "--min-pass-rate") !== undefined ? { minPassRatePct: numVal(args, "--min-pass-rate") } : {}),
+    ...(numVal(args, "--min-json-valid") !== undefined ? { minJsonValidPct: numVal(args, "--min-json-valid") } : {}),
     ...(numVal(args, "--max-p95-ms") !== undefined ? { maxP95LatencyMs: numVal(args, "--max-p95-ms") } : {}),
     ...(numVal(args, "--max-cost-usd") !== undefined ? { maxTotalCostUsd: numVal(args, "--max-cost-usd") } : {}),
   };
@@ -90,7 +119,7 @@ Usage:
       sampleCount: 120,
     };
   } else {
-    const flagsWithValues = new Set(["--policy", "--min-pass-rate", "--max-p95-ms", "--max-cost-usd", "--out", "--html"]);
+    const flagsWithValues = new Set(["--policy", "--min-pass-rate", "--min-json-valid", "--max-p95-ms", "--max-cost-usd", "--out", "--html"]);
     const fileArg = args.find((a, i) => !a.startsWith("-") && !flagsWithValues.has(args[i - 1] ?? ""));
     if (!fileArg) {
       console.error("Error: provide <metrics.json|runs.jsonl>, `init`, or --demo");
