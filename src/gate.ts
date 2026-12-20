@@ -160,3 +160,49 @@ export function renderGateMarkdown(report: EvalGateReport): string {
   ];
   return lines.join("\n");
 }
+
+function esc(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+export function renderGateJunitXml(report: EvalGateReport): string {
+  const failures = report.totalChecks - report.passedCount;
+  const cases = report.checks
+    .map((c) =>
+      c.passed
+        ? `    <testcase classname="evalgate" name="${esc(c.metric)}" />`
+        : `    <testcase classname="evalgate" name="${esc(c.metric)}"><failure message="${esc(`${c.metric}: actual ${c.actual}, required ${c.threshold}`)}" /></testcase>`
+    )
+    .join("\n");
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="evalgate" tests="${report.totalChecks}" failures="${failures}">\n${cases}\n</testsuite>`;
+}
+
+export function renderGateHtml(report: EvalGateReport): string {
+  const color = report.decision === "GO" ? "#34d399" : "#f87171";
+  const rows = report.checks
+    .map(
+      (c) =>
+        `<tr><td>${c.passed ? "✅ PASS" : "❌ FAIL"}</td><td><code>${esc(c.metric)}</code></td><td>${esc(c.actual)}</td><td>${esc(c.threshold)}</td></tr>`
+    )
+    .join("");
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><title>evalgate — ${report.decision}</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0b1020; color: #e2e8f0; }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 32px 20px; }
+  .card { background: #111827; border: 1px solid #1f2937; border-radius: 14px; padding: 20px; margin-top: 16px; }
+  .badge { font-size: 28px; font-weight: 700; color: ${color}; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 12px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #1f2937; }
+  th { color: #94a3b8; background: #0f172a; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: #1e293b; padding: 2px 6px; border-radius: 5px; color: #93c5fd; }
+</style></head>
+<body><div class="wrap">
+  <h1>🚦 evalgate AI Release Gate</h1>
+  <div class="card">
+    <div class="badge">${report.decision} — ${report.passedCount}/${report.totalChecks} checks passed</div>
+    <table><thead><tr><th>Status</th><th>Metric</th><th>Actual</th><th>Threshold</th></tr></thead><tbody>${rows}</tbody></table>
+  </div>
+</div></body></html>`;
+}

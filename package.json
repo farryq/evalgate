@@ -1,6 +1,6 @@
 {
   "name": "@farryq/evalgate",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Zero-dependency declarative Go/No-Go release gate for AI Agent & LLM eval suites — checks pass rate, JSON validity, P95 latency, cost, hallucinations & prompt-injection failures in CI with Markdown PR tables and native GitHub Action.",
   "type": "module",
   "license": "MIT",

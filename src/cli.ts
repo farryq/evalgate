@@ -4,6 +4,8 @@ import {
   DEFAULT_POLICY,
   evaluateGate,
   metricsFromJsonl,
+  renderGateHtml,
+  renderGateJunitXml,
   renderGateMarkdown,
   renderGateTerminal,
   type EvalGatePolicy,
@@ -48,16 +50,17 @@ function loadMetrics(filePath: string): EvalMetrics {
 function main(): void {
   const args = process.argv.slice(2);
   if (args.length === 0 || args.includes("-h") || args.includes("--help")) {
-    console.log(`evalgate v0.1.0 — Declarative Go/No-Go release gate for AI Agent & LLM eval suites
+    console.log(`evalgate v0.2.0 — Declarative Go/No-Go release gate for AI Agent & LLM eval suites
 
 Usage:
-  evalgate <metrics.json|runs.jsonl> [--policy evalgate.json] [--min-pass-rate 90] [--max-p95-ms 2500] [--max-cost-usd 5] [--ci] [--markdown] [--out <file>] [--json]
+  evalgate <metrics.json|runs.jsonl> [--policy evalgate.json] [--min-pass-rate 90] [--max-p95-ms 2500] [--max-cost-usd 5] [--ci] [--markdown] [--junit] [--html <report.html>] [--out <file>] [--json]
   evalgate init [--out evalgate.json]
-  evalgate --demo [--ci] [--markdown] [--json]`);
+  evalgate --demo [--ci] [--markdown] [--junit] [--html <report.html>] [--json]`);
     return;
   }
 
   const outPath = argVal(args, "--out");
+  const htmlPath = argVal(args, "--html");
   if (args[0] === "init") {
     writeOrPrint(JSON.stringify(DEFAULT_POLICY, null, 2), outPath ?? "evalgate.json");
     return;
@@ -87,7 +90,7 @@ Usage:
       sampleCount: 120,
     };
   } else {
-    const flagsWithValues = new Set(["--policy", "--min-pass-rate", "--max-p95-ms", "--max-cost-usd", "--out"]);
+    const flagsWithValues = new Set(["--policy", "--min-pass-rate", "--max-p95-ms", "--max-cost-usd", "--out", "--html"]);
     const fileArg = args.find((a, i) => !a.startsWith("-") && !flagsWithValues.has(args[i - 1] ?? ""));
     if (!fileArg) {
       console.error("Error: provide <metrics.json|runs.jsonl>, `init`, or --demo");
@@ -98,14 +101,20 @@ Usage:
   }
 
   const report = evaluateGate(metrics, policy);
-  writeOrPrint(
-    args.includes("--json")
-      ? JSON.stringify(report, null, 2)
-      : args.includes("--markdown")
-        ? renderGateMarkdown(report)
-        : renderGateTerminal(report),
-    outPath
-  );
+  if (htmlPath) {
+    writeOrPrint(renderGateHtml(report), htmlPath);
+  } else {
+    writeOrPrint(
+      args.includes("--json")
+        ? JSON.stringify(report, null, 2)
+        : args.includes("--junit")
+          ? renderGateJunitXml(report)
+          : args.includes("--markdown")
+            ? renderGateMarkdown(report)
+            : renderGateTerminal(report),
+      outPath
+    );
+  }
 
   if (args.includes("--ci") && report.decision === "NO-GO") {
     process.exitCode = 1;
