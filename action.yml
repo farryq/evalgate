@@ -1,0 +1,32 @@
+name: "evalgate AI Release Gate"
+description: "Evaluate AI Agent & LLM eval metrics against declarative Go/No-Go SLA policies in CI."
+author: "farryq"
+branding:
+  icon: "check-circle"
+  color: "green"
+inputs:
+  metrics:
+    description: "Path to eval metrics JSON or JSONL file"
+    required: true
+  policy:
+    description: "Optional path to evalgate.json policy file"
+    required: false
+    default: ""
+  markdown-summary:
+    description: "Append Markdown Go/No-Go gate table to GITHUB_STEP_SUMMARY"
+    required: false
+    default: "true"
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+    - shell: bash
+      run: |
+        POL=""
+        if [ -n "${{ inputs.policy }}" ]; then POL="--policy ${{ inputs.policy }}"; fi
+        if [ "${{ inputs.markdown-summary }}" = "true" ]; then
+          npx -y @farryq/evalgate@0.1.0 "${{ inputs.metrics }}" $POL --markdown >> "$GITHUB_STEP_SUMMARY"
+        fi
+        npx -y @farryq/evalgate@0.1.0 "${{ inputs.metrics }}" $POL --ci
